@@ -1,0 +1,811 @@
+/* ==========================================================================
+Local Skills-Based Opportunity Matching Platform
+Shared Design System (CSS3 Grid & Flexbox)
+========================================================================== */
+
+:root {
+/* Color Palette matching the Architecture Schema */
+--color-bg: #f8fafc;
+--color-surface: #ffffff;
+--color-border: #e2e8f0;
+--color-text: #0f172a;
+--color-text-muted: #475569;
+
+/* Role Accent Colors */
+--color-student: #0f766e;
+--color-student-hover: #115e59;
+--color-student-soft: #f0fdfa;
+--color-student-border: #99f6e4;
+
+--color-business: #4338ca;
+--color-business-hover: #3730a3;
+--color-business-soft: #eef2ff;
+--color-business-border: #c7d2fe;
+
+/* Semantic Status Colors */
+--color-primary: #1d4ed8;
+--color-primary-hover: #1e40af;
+--color-success-bg: #ecfdf5;
+--color-success-text: #065f46;
+--color-success-border: #a7f3d0;
+--color-error-bg: #fef2f2;
+--color-error-text: #991b1b;
+--color-error-border: #fecaca;
+--color-warning-bg: #fffbeb;
+--color-warning-text: #92400e;
+--color-warning-border: #fde68a;
+
+/* Layout & Radii */
+--radius-sm: 6px;
+--radius-md: 12px;
+--radius-lg: 18px;
+--shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+--shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+--max-width: 1140px;
+
+
+}
+
+/* Base Reset */
+*, *::before, *::after {
+box-sizing: border-box;
+margin: 0;
+padding: 0;
+}
+
+body {
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+background-color: var(--color-bg);
+color: var(--color-text);
+line-height: 1.6;
+min-height: 100vh;
+display: flex;
+flex-direction: column;
+}
+
+a {
+color: var(--color-primary);
+text-decoration: none;
+}
+
+a:hover {
+text-decoration: underline;
+}
+
+/* Container */
+.container {
+width: 100%;
+max-width: var(--max-width);
+margin: 0 auto;
+padding: 0 1.25rem;
+}
+
+.main-content {
+flex: 1;
+padding: 2.25rem 0 3.5rem;
+}
+
+/* ==========================================================================
+Navigation Bar
+========================================================================== */
+.site-header {
+background-color: var(--color-surface);
+border-bottom: 1px solid var(--color-border);
+position: sticky;
+top: 0;
+z-index: 50;
+}
+
+.nav-wrapper {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 1rem;
+min-height: 68px;
+flex-wrap: wrap;
+padding: 0.5rem 0;
+}
+
+.brand {
+display: flex;
+align-items: center;
+gap: 0.6rem;
+font-weight: 700;
+font-size: 1.15rem;
+color: var(--color-text);
+text-decoration: none;
+}
+
+.brand:hover {
+text-decoration: none;
+}
+
+.brand-mark {
+width: 34px;
+height: 34px;
+border-radius: 9px;
+background: linear-gradient(135deg, var(--color-student), var(--color-business));
+color: #ffffff;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+font-size: 0.95rem;
+font-weight: 800;
+}
+
+.nav-links {
+display: flex;
+align-items: center;
+gap: 0.5rem;
+list-style: none;
+flex-wrap: wrap;
+}
+
+.nav-links a {
+color: var(--color-text-muted);
+font-weight: 500;
+font-size: 0.94rem;
+padding: 0.45rem 0.85rem;
+border-radius: var(--radius-sm);
+transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-links a:hover {
+background-color: #f1f5f9;
+color: var(--color-text);
+text-decoration: none;
+}
+
+.nav-user-pill {
+font-size: 0.82rem;
+font-weight: 600;
+padding: 0.3rem 0.7rem;
+border-radius: 999px;
+margin-right: 0.25rem;
+}
+
+.pill-student {
+background-color: var(--color-student-soft);
+color: var(--color-student);
+border: 1px solid var(--color-student-border);
+}
+
+.pill-business {
+background-color: var(--color-business-soft);
+color: var(--color-business);
+border: 1px solid var(--color-business-border);
+}
+
+/* ==========================================================================
+Buttons
+========================================================================== */
+.btn {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+gap: 0.45rem;
+padding: 0.62rem 1.2rem;
+border-radius: var(--radius-sm);
+font-weight: 600;
+font-size: 0.95rem;
+border: 1px solid transparent;
+cursor: pointer;
+transition: background-color 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+text-decoration: none;
+}
+
+.btn:hover {
+text-decoration: none;
+}
+
+.btn:active {
+transform: translateY(1px);
+}
+
+.btn-primary {
+background-color: var(--color-primary);
+color: #ffffff;
+}
+
+.btn-primary:hover {
+background-color: var(--color-primary-hover);
+color: #ffffff;
+}
+
+.btn-student {
+background-color: var(--color-student);
+color: #ffffff;
+}
+
+.btn-student:hover {
+background-color: var(--color-student-hover);
+color: #ffffff;
+}
+
+.btn-business {
+background-color: var(--color-business);
+color: #ffffff;
+}
+
+.btn-business:hover {
+background-color: var(--color-business-hover);
+color: #ffffff;
+}
+
+.btn-outline {
+background-color: var(--color-surface);
+color: var(--color-text);
+border-color: var(--color-border);
+}
+
+.btn-outline:hover {
+background-color: #f1f5f9;
+}
+
+.btn-full {
+width: 100%;
+}
+
+/* ==========================================================================
+Alerts & Flash Messages
+========================================================================== */
+.alert {
+padding: 0.9rem 1.15rem;
+border-radius: var(--radius-sm);
+margin-bottom: 1.5rem;
+font-size: 0.95rem;
+border: 1px solid transparent;
+}
+
+.alert-success {
+background-color: var(--color-success-bg);
+color: var(--color-success-text);
+border-color: var(--color-success-border);
+}
+
+.alert-error {
+background-color: var(--color-error-bg);
+color: var(--color-error-text);
+border-color: var(--color-error-border);
+}
+
+.alert-info {
+background-color: var(--color-business-soft);
+color: var(--color-business);
+border-color: var(--color-business-border);
+}
+
+.error-list {
+margin-left: 1.25rem;
+margin-top: 0.35rem;
+}
+
+/* ==========================================================================
+Cards & Grid Layouts
+========================================================================== */
+.card {
+background-color: var(--color-surface);
+border: 1px solid var(--color-border);
+border-radius: var(--radius-md);
+padding: 1.75rem;
+box-shadow: var(--shadow-sm);
+}
+
+.grid-2 {
+display: grid;
+grid-template-columns: repeat(2, minmax(0, 1fr));
+gap: 1.5rem;
+}
+
+.grid-3 {
+display: grid;
+grid-template-columns: repeat(3, minmax(0, 1fr));
+gap: 1.5rem;
+}
+
+.grid-4 {
+display: grid;
+grid-template-columns: repeat(4, minmax(0, 1fr));
+gap: 1rem;
+}
+
+/* ==========================================================================
+Hero & Landing Sections
+========================================================================== */
+.hero {
+text-align: center;
+padding: 2.5rem 1.5rem 2.75rem;
+background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+border: 1px solid var(--color-border);
+border-radius: var(--radius-lg);
+margin-bottom: 2rem;
+}
+
+.hero-badge {
+display: inline-block;
+font-size: 0.82rem;
+font-weight: 600;
+letter-spacing: 0.03em;
+text-transform: uppercase;
+color: var(--color-primary);
+background-color: #dbeafe;
+padding: 0.3rem 0.85rem;
+border-radius: 999px;
+margin-bottom: 1rem;
+}
+
+.hero h1 {
+font-size: clamp(1.85rem, 3.5vw, 2.75rem);
+line-height: 1.2;
+margin-bottom: 1rem;
+color: var(--color-text);
+}
+
+.hero p {
+max-width: 680px;
+margin: 0 auto 1.75rem;
+color: var(--color-text-muted);
+font-size: 1.05rem;
+}
+
+.hero-actions {
+display: flex;
+justify-content: center;
+gap: 0.9rem;
+flex-wrap: wrap;
+}
+
+/* Stats Strip */
+.stat-card {
+background-color: var(--color-surface);
+border: 1px solid var(--color-border);
+border-radius: var(--radius-md);
+padding: 1.25rem;
+text-align: center;
+}
+
+.stat-value {
+font-size: 1.75rem;
+font-weight: 800;
+color: var(--color-text);
+}
+
+.stat-label {
+font-size: 0.88rem;
+color: var(--color-text-muted);
+margin-top: 0.2rem;
+}
+
+/* Role Cards */
+.role-card {
+border-top: 4px solid var(--color-border);
+}
+
+.role-card.student-accent {
+border-top-color: var(--color-student);
+}
+
+.role-card.business-accent {
+border-top-color: var(--color-business);
+}
+
+.role-card h2 {
+font-size: 1.35rem;
+margin-bottom: 0.5rem;
+}
+
+.role-card p {
+color: var(--color-text-muted);
+margin-bottom: 1rem;
+}
+
+.checklist {
+list-style: none;
+margin-bottom: 1.5rem;
+}
+
+.checklist li {
+padding: 0.35rem 0;
+color: var(--color-text-muted);
+font-size: 0.95rem;
+}
+
+.checklist li::before {
+content: "✓ ";
+font-weight: 700;
+color: var(--color-student);
+}
+
+.role-card.business-accent .checklist li::before {
+color: var(--color-business);
+}
+
+/* ==========================================================================
+Auth Forms (Register & Login)
+========================================================================== */
+.auth-container {
+max-width: 500px;
+margin: 1rem auto;
+}
+
+.auth-header {
+text-align: center;
+margin-bottom: 1.5rem;
+}
+
+.auth-header h1 {
+font-size: 1.65rem;
+margin-bottom: 0.35rem;
+}
+
+.auth-header p {
+color: var(--color-text-muted);
+font-size: 0.95rem;
+}
+
+.form-group {
+margin-bottom: 1.15rem;
+}
+
+.form-group label {
+display: block;
+font-weight: 600;
+font-size: 0.92rem;
+margin-bottom: 0.4rem;
+color: var(--color-text);
+}
+
+.form-control {
+width: 100%;
+padding: 0.68rem 0.85rem;
+border: 1px solid #cbd5e1;
+border-radius: var(--radius-sm);
+font-size: 0.96rem;
+font-family: inherit;
+color: var(--color-text);
+background-color: #ffffff;
+transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.form-control:focus {
+outline: none;
+border-color: var(--color-primary);
+box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+}
+
+/* Role Selector Radio Cards */
+.role-selector {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 0.85rem;
+}
+
+.role-option {
+position: relative;
+}
+
+.role-option input[type="radio"] {
+position: absolute;
+opacity: 0;
+width: 0;
+height: 0;
+}
+
+.role-option label {
+display: block;
+padding: 0.9rem;
+border: 2px solid var(--color-border);
+border-radius: var(--radius-sm);
+cursor: pointer;
+text-align: center;
+transition: all 0.15s ease;
+margin-bottom: 0;
+}
+
+.role-option label strong {
+display: block;
+font-size: 0.96rem;
+margin-bottom: 0.15rem;
+}
+
+.role-option label span {
+display: block;
+font-size: 0.8rem;
+font-weight: 400;
+color: var(--color-text-muted);
+}
+
+.role-option input[value="student"]:checked + label {
+border-color: var(--color-student);
+background-color: var(--color-student-soft);
+color: var(--color-student);
+}
+
+.role-option input[value="business"]:checked + label {
+border-color: var(--color-business);
+background-color: var(--color-business-soft);
+color: var(--color-business);
+}
+
+.auth-footer {
+text-align: center;
+margin-top: 1.25rem;
+font-size: 0.92rem;
+color: var(--color-text-muted);
+}
+
+/* ==========================================================================
+Footer
+========================================================================== */
+.site-footer {
+background-color: var(--color-surface);
+border-top: 1px solid var(--color-border);
+padding: 1.5rem 0;
+color: var(--color-text-muted);
+font-size: 0.88rem;
+}
+
+.footer-inner {
+display: flex;
+justify-content: space-between;
+align-items: center;
+flex-wrap: wrap;
+gap: 0.75rem;
+}
+
+/* ==========================================================================
+Responsive Breakpoints
+========================================================================== */
+@media (max-width: 820px) {
+.grid-2, .grid-3 {
+grid-template-columns: 1fr;
+}
+
+.grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+
+}
+
+@media (max-width: 520px) {
+.role-selector {
+grid-template-columns: 1fr;
+}
+
+.grid-4 {
+    grid-template-columns: 1fr;
+}
+.form-control:focus {
+outline: none;
+border-color: var(--color-primary);
+box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+}
+
+}
+/* Password Visibility Toggle */
+.password-wrapper {
+position: relative;
+display: flex;
+align-items: center;
+}
+
+.password-wrapper .form-control {
+padding-right: 4.5rem;
+}
+
+.password-toggle {
+position: absolute;
+right: 0.5rem;
+background: transparent;
+border: none;
+color: var(--color-text-muted);
+font-size: 0.85rem;
+font-weight: 600;
+padding: 0.35rem 0.55rem;
+border-radius: var(--radius-sm);
+cursor: pointer;
+transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.password-toggle:hover {
+color: var(--color-text);
+background-color: #f1f5f9;
+}
+
+.password-toggle:focus-visible {
+outline: 2px solid var(--color-primary);
+outline-offset: 1px;
+}
+/* ... existing code ... */
+.password-toggle:focus-visible {
+outline: 2px solid var(--color-primary);
+outline-offset: 1px;
+}
+
+/* Page Headers & Profile Layouts */
+.page-header {
+display: flex;
+justify-content: space-between;
+align-items: center;
+gap: 1rem;
+flex-wrap: wrap;
+margin-bottom: 1.5rem;
+}
+
+.page-header h1 {
+font-size: 1.75rem;
+margin-bottom: 0.2rem;
+}
+
+.text-muted {
+color: var(--color-text-muted);
+font-size: 0.95rem;
+}
+
+.form-hint {
+color: var(--color-text-muted);
+font-size: 0.82rem;
+margin-top: 0.35rem;
+}
+
+.form-row-2 {
+display: grid;
+grid-template-columns: repeat(2, minmax(0, 1fr));
+gap: 1rem;
+}
+
+.profile-layout {
+display: grid;
+grid-template-columns: 1.65fr 1fr;
+gap: 1.5rem;
+align-items: start;
+}
+
+.profile-preview h3 {
+font-size: 1.25rem;
+}
+
+.profile-section {
+margin-top: 1.1rem;
+}
+
+.profile-section h4 {
+font-size: 0.82rem;
+text-transform: uppercase;
+letter-spacing: 0.05em;
+color: var(--color-text-muted);
+margin-bottom: 0.4rem;
+}
+
+.divider {
+border: none;
+border-top: 1px solid var(--color-border);
+margin: 1.15rem 0;
+}
+
+/* Profile Strength Bar */
+.completeness-header {
+display: flex;
+justify-content: space-between;
+font-size: 0.9rem;
+margin-bottom: 0.45rem;
+}
+
+.progress-track {
+width: 100%;
+height: 8px;
+background: #e2e8f0;
+border-radius: 999px;
+overflow: hidden;
+}
+
+.progress-fill {
+height: 100%;
+border-radius: 999px;
+transition: width 0.25s ease;
+}
+
+.student-fill {
+background: var(--color-student, #0d9488);
+}
+
+.business-fill {
+background: var(--color-business, #4338ca);
+}
+
+/* Skill Tag Pills */
+.skill-tags {
+display: flex;
+flex-wrap: wrap;
+gap: 0.45rem;
+}
+
+.skill-tag {
+display: inline-block;
+padding: 0.25rem 0.65rem;
+font-size: 0.82rem;
+font-weight: 600;
+color: #0f766e;
+background: #ccfbf1;
+border-radius: 999px;
+}
+
+@media (max-width: 860px) {
+.profile-layout,
+.form-row-2 {
+grid-template-columns: 1fr;
+}
+}
+/* ... existing code ... */
+.skill-tag {
+display: inline-block;
+padding: 0.25rem 0.65rem;
+font-size: 0.82rem;
+font-weight: 600;
+color: #0f766e;
+background: #ccfbf1;
+border-radius: 999px;
+transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.skill-tag:hover {
+transform: translateY(-2px);
+background: #99f6e4;
+}
+
+/* Interactive Card Hover Effects */
+.card,
+.stat-card {
+transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+border-color 0.25s ease;
+will-change: transform;
+}
+
+.card:hover,
+.stat-card:hover {
+transform: translateY(-6px);
+box-shadow: 0 14px 30px rgba(15, 23, 42, 0.12);
+border-color: rgba(37, 99, 235, 0.35);
+}
+
+.role-card.student-accent:hover {
+border-color: var(--color-student, #0d9488);
+box-shadow: 0 14px 30px rgba(13, 148, 136, 0.16);
+}
+
+.role-card.business-accent:hover {
+border-color: var(--color-business, #4338ca);
+box-shadow: 0 14px 30px rgba(67, 56, 202, 0.16);
+}
+
+/* Keep form-focused login/register cards subtle so typing stays comfortable */
+.auth-container .card:hover {
+transform: translateY(-3px);
+}
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+.card,
+.stat-card,
+.skill-tag {
+transition: none;
+}
+
+.card:hover,
+.stat-card:hover,
+.skill-tag:hover {
+    transform: none;
+}
+
+}
+
+@media (max-width: 860px) {
+.profile-layout,
+.form-row-2 {
+grid-template-columns: 1fr;
+}
+}
+/* ... existing code ... */
+
