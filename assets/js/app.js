@@ -19,11 +19,9 @@ document.addEventListener('click', function (event) {
     const isHidden = passwordInput.type === 'password';
     passwordInput.type = isHidden ? 'text' : 'password';
 
-    // Update button label and accessibility state
-    button.textContent = isHidden ? 'Hide' : 'Show';
+    // Update accessibility state & tooltip (CSS swaps the eye / eye-off SVG icon)
+    const label = isHidden ? 'Hide password' : 'Show password';
     button.setAttribute('aria-pressed', String(isHidden));
-    button.setAttribute(
-        'aria-label',
-        isHidden ? 'Hide password' : 'Show password'
-    );
+    button.setAttribute('aria-label', label);
+    button.setAttribute('title', label);
 });

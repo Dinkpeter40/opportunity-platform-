@@ -8,6 +8,7 @@
         </div>
     </footer>
 
-    <script src="<?= BASE_URL ?>/assets/js/app.js?v=2" defer></script>
+       <script src="<?= BASE_URL ?>/assets/js/app.js?v=3" defer></script>
+       
 </body>
 </html>

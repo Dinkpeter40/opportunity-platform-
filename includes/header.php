@@ -18,7 +18,10 @@ $userName  = current_user_name();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($pageTitle) ?></title>
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css?v=5">
 </head>
 <body>
     <header class="site-header">
@@ -57,7 +60,7 @@ $userName  = current_user_name();
                         <li><a href="<?= BASE_URL ?>/browse_projects.php">Browse Projects</a></li>
                         <li><a href="<?= BASE_URL ?>/auth/login.php">Log In</a></li>
                         <li>
-                            <a href="<?= BASE_URL ?>/auth/register.php" class="btn btn-primary" style="color: #fff;">
+                            <a href="<?= BASE_URL ?>/auth/register.php" class="btn btn-primary btn-sm">
                                 Get Started
                             </a>
                         </li>
