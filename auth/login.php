@@ -47,15 +47,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 set_flash('success', 'Welcome back, ' . $user['full_name'] . '!');
 
-                // Role-based redirect (falls back to index.php until dashboard/profile pages are created)
+                // Role-based redirect (falls back to profile/index while teammate dashboard files are empty)
                 if ($user['role'] === 'student') {
-                    $target = file_exists(__DIR__ . '/../student/dashboard.php')
-                        ? '/student/dashboard.php'
-                        : (file_exists(__DIR__ . '/../student/profile.php') ? '/student/profile.php' : '/index.php');
+                    $dashboardPath = __DIR__ . '/../student/dashboard.php';
+                    $profilePath   = __DIR__ . '/../student/profile.php';
+
+                    if (file_exists($dashboardPath) && trim((string) file_get_contents($dashboardPath)) !== '') {
+                        $target = '/student/dashboard.php';
+                    } elseif (file_exists($profilePath) && trim((string) file_get_contents($profilePath)) !== '') {
+                        $target = '/student/profile.php';
+                    } else {
+                        $target = '/index.php';
+                    }
                 } else {
-                    $target = file_exists(__DIR__ . '/../business/manage_projects.php')
-                        ? '/business/manage_projects.php'
-                        : (file_exists(__DIR__ . '/../business/profile.php') ? '/business/profile.php' : '/index.php');
+                    $managePath  = __DIR__ . '/../business/manage_projects.php';
+                    $profilePath = __DIR__ . '/../business/profile.php';
+
+                    if (file_exists($managePath) && trim((string) file_get_contents($managePath)) !== '') {
+                        $target = '/business/manage_projects.php';
+                    } elseif (file_exists($profilePath) && trim((string) file_get_contents($profilePath)) !== '') {
+                        $target = '/business/profile.php';
+                    } else {
+                        $target = '/index.php';
+                    }
                 }
 
                 header('Location: ' . BASE_URL . $target);

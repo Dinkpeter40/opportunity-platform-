@@ -24,4 +24,4 @@ document.addEventListener('click', function (event) {
     button.setAttribute('aria-pressed', String(isHidden));
     button.setAttribute('aria-label', label);
     button.setAttribute('title', label);
-});
+}); 
