@@ -12,6 +12,18 @@ require_role('student');
 
 $userId = current_user_id();
 
+// Get the logged-in student's information
+$userStmt = $pdo->prepare("
+    SELECT full_name
+    FROM users
+    WHERE id = :user_id
+");
+
+$userStmt->execute(['user_id' => $userId]);
+$student = $userStmt->fetch();
+
+$studentName = $student['full_name'] ?? 'Student';
+
 $sql = "
     SELECT
         pi.project_title,
@@ -36,8 +48,13 @@ $pageTitle = 'My Portfolio';
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<section class="page-header">
-    <h1>My Portfolio</h1>
+<section class="page-header portfolio-header">
+    <h1><?= e($studentName) ?>'s Portfolio</h1>
+
+    <p class="text-muted">
+        Welcome, <?= e($studentName) ?>!
+    </p>
+
     <p class="text-muted">
         View your completed projects, skills, ratings, and feedback.
     </p>
@@ -117,3 +134,4 @@ require_once __DIR__ . '/../includes/header.php';
 <?php endif; ?>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
+  

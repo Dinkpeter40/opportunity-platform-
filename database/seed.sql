@@ -34,6 +34,18 @@ VALUES
     '$2y$10$92IXUNpjokjOQOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi',
     'business'
 );
+-- Add Adane Dawit if the account does not exist
+
+INSERT INTO users (full_name, email, password_hash, role)
+SELECT
+    'Adane Dawit',
+    'adanedawit08@gmail.com',
+    '$2y$10$92IXUNpjokjOQOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi',
+    'student'
+WHERE NOT EXISTS (
+    SELECT 1 FROM users
+    WHERE email = 'adanedawit08@gmail.com'
+);
 
 -- 2. GET USER IDs
 
@@ -176,7 +188,54 @@ WHERE NOT EXISTS (
     AND title = 'Digital Marketing Campaign'
 );
 
--- 6. VERIFY INSERTED DATA
+-- 6. INSERT ADANE'S PORTFOLIO SAMPLE
+
+SET @portfolio_student = (
+    SELECT id FROM users
+    WHERE full_name = 'Adane Dawit'
+    AND role = 'student'
+    LIMIT 1
+);
+
+SET @portfolio_business = (
+    SELECT id FROM users
+    WHERE email = 'dawit@business.com'
+    AND role = 'business'
+    LIMIT 1
+);
+
+SET @portfolio_project = (
+    SELECT id FROM projects
+    WHERE business_id = @portfolio_business
+    AND title = 'Business Website Development'
+    LIMIT 1
+);
+
+INSERT INTO portfolio_items
+(student_id, project_id, business_id, project_title,
+ skills_used, deliverable_url, rating, feedback, completed_at)
+
+SELECT
+    @portfolio_student,
+    @portfolio_project,
+    @portfolio_business,
+    'Business Website Development',
+    'HTML, CSS, JavaScript, PHP',
+    NULL,
+    5,
+    'Excellent work and good communication.',
+    '2026-12-20 12:00:00'
+
+WHERE @portfolio_student IS NOT NULL
+AND @portfolio_business IS NOT NULL
+AND @portfolio_project IS NOT NULL
+AND NOT EXISTS (
+    SELECT 1 FROM portfolio_items
+    WHERE student_id = @portfolio_student
+    AND project_id = @portfolio_project
+);
+
+-- 7. VERIFY INSERTED DATA
 
 SELECT * FROM users;
 
