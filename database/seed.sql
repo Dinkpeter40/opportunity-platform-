@@ -1,68 +1,82 @@
-
--- SkillBridge Local
--- Sample Seed Data
+-- ============================================================
+-- SkillBridge Local — Sample Seed Data
 -- Database: skill_matching_platform
 -- Member: Adane
+--
+-- Login Password for ALL seeded accounts below: password
+-- Valid bcrypt hash for "password":
+--   $2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi
+-- ============================================================
 
 USE skill_matching_platform;
 
--- 1. INSERT TWO STUDENTS AND TWO BUSINESSES
+-- 1. INSERT TWO STUDENTS, TWO BUSINESSES, AND ADANE'S ACCOUNT
+-- (Using INSERT IGNORE so re-importing this file never throws duplicate email errors)
 
-INSERT INTO users (full_name, email, password_hash, role)
+INSERT IGNORE INTO users (full_name, email, password_hash, role)
 VALUES
 (
     'Abebe Kebede',
     'abebe@student.com',
-    '$2y$10$92IXUNpjokjOQOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi',
+    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
     'student'
 ),
 (
     'Hana Tesfaye',
     'hana@student.com',
-    '$2y$10$92IXUNpjokjOQOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi',
+    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
+    'student'
+),
+(
+    'Adane Dawit',
+    'adanedawit08@gmail.com',
+    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
     'student'
 ),
 (
     'Dawit Business',
     'dawit@business.com',
-    '$2y$10$92IXUNpjokjOQOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi',
+    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
     'business'
 ),
 (
     'Mekdes Business',
     'mekdes@business.com',
-    '$2y$10$92IXUNpjokjOQOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi',
+    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
     'business'
 );
--- Add Adane Dawit if the account does not exist
 
-INSERT INTO users (full_name, email, password_hash, role)
-SELECT
-    'Adane Dawit',
+-- Repair password_hash on seeded users if they were previously imported with the mistyped hash
+UPDATE users
+SET password_hash = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'
+WHERE email IN (
+    'abebe@student.com',
+    'hana@student.com',
     'adanedawit08@gmail.com',
-    '$2y$10$92IXUNpjokjOQOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi',
-    'student'
-WHERE NOT EXISTS (
-    SELECT 1 FROM users
-    WHERE email = 'adanedawit08@gmail.com'
+    'dawit@business.com',
+    'mekdes@business.com'
 );
 
 -- 2. GET USER IDs
 
 SET @student1 = (
-    SELECT id FROM users WHERE email = 'abebe@student.com'
+    SELECT id FROM users WHERE email = 'abebe@student.com' LIMIT 1
 );
 
 SET @student2 = (
-    SELECT id FROM users WHERE email = 'hana@student.com'
+    SELECT id FROM users WHERE email = 'hana@student.com' LIMIT 1
+);
+
+SET @student3 = (
+    SELECT id FROM users WHERE email = 'adanedawit08@gmail.com' LIMIT 1
 );
 
 SET @business1 = (
-    SELECT id FROM users WHERE email = 'dawit@business.com'
+    SELECT id FROM users WHERE email = 'dawit@business.com' LIMIT 1
 );
 
 SET @business2 = (
-    SELECT id FROM users WHERE email = 'mekdes@business.com'
+    SELECT id FROM users WHERE email = 'mekdes@business.com' LIMIT 1
 );
 
 -- 3. INSERT STUDENT PROFILES
@@ -85,12 +99,20 @@ VALUES
     'Python, Java, Database Design',
     'Interested in programming and database development.',
     ''
+),
+(
+    @student3,
+    'Computer Science',
+    '3rd Year',
+    'HTML, CSS, JavaScript, PHP, MySQL',
+    'Full-stack student developer focused on local business web projects.',
+    ''
 )
 ON DUPLICATE KEY UPDATE
-department = VALUES(department),
-academic_year = VALUES(academic_year),
-skills = VALUES(skills),
-bio = VALUES(bio);
+    department    = VALUES(department),
+    academic_year = VALUES(academic_year),
+    skills        = VALUES(skills),
+    bio           = VALUES(bio);
 
 -- 4. INSERT BUSINESS PROFILES
 
@@ -100,7 +122,7 @@ VALUES
 (
     @business1,
     'Dawit Digital Solutions',
-    'Information Technology',
+    'Technology & IT Services',
     'Addis Ababa, Ethiopia',
     'A small company providing digital solutions and web development services.',
     ''
@@ -108,22 +130,21 @@ VALUES
 (
     @business2,
     'Mekdes Creative Studio',
-    'Creative Services',
+    'Media, Events & Marketing',
     'Hawassa, Ethiopia',
     'A creative business working on graphic design and digital marketing.',
     ''
 )
 ON DUPLICATE KEY UPDATE
-company_name = VALUES(company_name),
-category = VALUES(category),
-location = VALUES(location),
-description = VALUES(description);
+    company_name = VALUES(company_name),
+    category     = VALUES(category),
+    location     = VALUES(location),
+    description  = VALUES(description);
 
 -- 5. INSERT FOUR OPEN PROJECTS
 
 INSERT INTO projects
 (business_id, title, description, skills_required, budget, deadline, status)
-
 SELECT
     @business1,
     'Business Website Development',
@@ -140,7 +161,6 @@ WHERE NOT EXISTS (
 
 INSERT INTO projects
 (business_id, title, description, skills_required, budget, deadline, status)
-
 SELECT
     @business1,
     'Student Management System',
@@ -152,12 +172,11 @@ SELECT
 WHERE NOT EXISTS (
     SELECT 1 FROM projects
     WHERE business_id = @business1
-    AND title = 'Student Management System'
+      AND title = 'Student Management System'
 );
 
 INSERT INTO projects
 (business_id, title, description, skills_required, budget, deadline, status)
-
 SELECT
     @business2,
     'Social Media Graphic Design',
@@ -169,7 +188,7 @@ SELECT
 WHERE NOT EXISTS (
     SELECT 1 FROM projects
     WHERE business_id = @business2
-    AND title = 'Social Media Graphic Design'
+      AND title = 'Social Media Graphic Design'
 );
 
 INSERT INTO projects
@@ -185,36 +204,35 @@ SELECT
 WHERE NOT EXISTS (
     SELECT 1 FROM projects
     WHERE business_id = @business2
-    AND title = 'Digital Marketing Campaign'
+      AND title = 'Digital Marketing Campaign'
 );
 
 -- 6. INSERT ADANE'S PORTFOLIO SAMPLE
 
 SET @portfolio_student = (
     SELECT id FROM users
-    WHERE full_name = 'Adane Dawit'
-    AND role = 'student'
+    WHERE email = 'adanedawit08@gmail.com'
+      AND role = 'student'
     LIMIT 1
 );
 
 SET @portfolio_business = (
     SELECT id FROM users
     WHERE email = 'dawit@business.com'
-    AND role = 'business'
+      AND role = 'business'
     LIMIT 1
 );
 
 SET @portfolio_project = (
     SELECT id FROM projects
     WHERE business_id = @portfolio_business
-    AND title = 'Business Website Development'
+      AND title = 'Business Website Development'
     LIMIT 1
 );
 
 INSERT INTO portfolio_items
 (student_id, project_id, business_id, project_title,
  skills_used, deliverable_url, rating, feedback, completed_at)
-
 SELECT
     @portfolio_student,
     @portfolio_project,
@@ -225,23 +243,17 @@ SELECT
     5,
     'Excellent work and good communication.',
     '2026-12-20 12:00:00'
-
 WHERE @portfolio_student IS NOT NULL
-AND @portfolio_business IS NOT NULL
-AND @portfolio_project IS NOT NULL
-AND NOT EXISTS (
-    SELECT 1 FROM portfolio_items
-    WHERE student_id = @portfolio_student
-    AND project_id = @portfolio_project
-);
+  AND @portfolio_business IS NOT NULL
+  AND @portfolio_project IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM portfolio_items
+      WHERE project_id = @portfolio_project
+  );
 
 -- 7. VERIFY INSERTED DATA
 
-SELECT * FROM users;
-
+SELECT id, full_name, email, role FROM users;
 SELECT * FROM student_profiles;
-
 SELECT * FROM business_profiles;
-
-SELECT id, business_id, title, budget, deadline, status
-FROM projects;
+SELECT id, business_id, title, budget, deadline, status FROM projects;
