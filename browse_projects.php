@@ -2,8 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Browse & Filter Open Projects (browse_projects.php)
- * Assigned to: Biruktawit (Branch: feature/biruktawit-browse)
+ * Browse & Filter Open Projects 
  *
  * Public project discovery page allowing students and visitors to search and filter
  * open local micro-projects live (via assets/js/browse.js -> api/projects.php)

@@ -2,9 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Live Projects Filter API (api/projects.php)
- * Assigned to: Biruktawit (Branch: feature/biruktawit-browse)
- *
+ * Live Projects Filter API 
  * Accepts optional GET query parameters:
  *   - q           : Keyword or skill search (matches title, description, skills, company, location)
  *   - skill       : Specific skill tag filter

@@ -1,895 +1,953 @@
-
 <?php
+declare(strict_types=1);
 
-/*
-|--------------------------------------------------------------------------
-| SkillBridge Local - Applicant Review & Hiring
-|--------------------------------------------------------------------------
-*/
+/**
+ * Review Applicants, Hire & Rate Student (business/review_applicants.php)
+ * Assigned to: Tefsa (Branch: feature/tefsa-hiring-rating)
+ *
+ * Allows a logged-in business owner to:
+ * 1. Inspect all student applicants for one of their projects (profile, skills, cover note, sample link).
+ * 2. Hire a candidate (sets chosen application -> 'accepted', declines other pending -> 'rejected',
+ *    and moves project -> 'in_progress' inside a PDO transaction) or decline an individual applicant.
+ * 3. Review the hired student's submitted deliverable URL and submit a 1–5 star rating + feedback,
+ *    atomically completing the application/project and publishing a verified record in `portfolio_items`.
+ */
 
-// 1. Database and authentication
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 
-// 2. Business access only
+// Only logged-in business accounts can access this page
 require_role('business');
 
-$businessId = current_user_id();
+$businessId = (int) current_user_id();
+$projectId  = (int) ($_GET['project_id'] ?? $_POST['project_id'] ?? 0);
+$errors     = [];
+$project    = null;
 
-if (!$businessId) {
-    http_response_code(403);
-    exit('Access denied.');
+// Preserve submitted rating form values if validation fails
+$ratingForm = [
+    'application_id' => 0,
+    'rating'         => 5,
+    'feedback'       => '',
+];
+
+// 1. Fetch the project and verify it belongs to the logged-in business
+if ($projectId > 0) {
+    try {
+        $projectStmt = $pdo->prepare(
+            'SELECT id, business_id, title, description, skills_required,
+                    budget, deadline, status, created_at
+             FROM projects
+             WHERE id = :id AND business_id = :business_id
+             LIMIT 1'
+        );
+        $projectStmt->execute([
+            ':id'          => $projectId,
+            ':business_id' => $businessId,
+        ]);
+        $project = $projectStmt->fetch() ?: null;
+    } catch (PDOException $e) {
+        $errors[] = 'Could not load project details right now. Please try again shortly.';
+    }
 }
 
-$successMessage = '';
-$errorMessage = '';
-
-/*
-|--------------------------------------------------------------------------
-| 3. Handle Accept / Reject
-|--------------------------------------------------------------------------
-*/
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
+// 2. Handle Business Actions (Hire, Reject, Complete & Rate) via POST
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $project !== null) {
     verify_csrf();
 
-    $applicationId = filter_input(
-        INPUT_POST,
-        'application_id',
-        FILTER_VALIDATE_INT
-    );
+    $action        = (string) ($_POST['action'] ?? '');
+    $applicationId = (int) ($_POST['application_id'] ?? 0);
 
-    $projectId = filter_input(
-        INPUT_POST,
-        'project_id',
-        FILTER_VALIDATE_INT
-    );
+    if ($applicationId <= 0) {
+        $errors[] = 'Invalid applicant selected.';
+    } elseif ($action === 'hire') {
+        // Hire one pending applicant for an open project (transactional)
+        if ($project['status'] !== 'open') {
+            $errors[] = 'You can only hire an applicant while the project is open.';
+        } else {
+            try {
+                $pdo->beginTransaction();
 
-    $action = $_POST['action'] ?? '';
+                // Confirm application belongs to this project and is still pending
+                $appCheck = $pdo->prepare(
+                    'SELECT a.id, a.status, u.full_name
+                     FROM applications a
+                     INNER JOIN users u ON u.id = a.student_id
+                     WHERE a.id = :app_id AND a.project_id = :project_id
+                     LIMIT 1'
+                );
+                $appCheck->execute([
+                    ':app_id'     => $applicationId,
+                    ':project_id' => $projectId,
+                ]);
+                $targetApp = $appCheck->fetch();
 
-    if (
-        !$applicationId ||
-        !$projectId ||
-        !in_array($action, ['accept', 'reject'], true)
-    ) {
-        set_flash('error', 'Invalid request.');
-        header('Location: review_applicants.php');
-        exit;
+                if (!$targetApp) {
+                    $pdo->rollBack();
+                    $errors[] = 'Application not found for this project.';
+                } elseif ($targetApp['status'] !== 'pending') {
+                    $pdo->rollBack();
+                    $errors[] = 'Only pending applications can be hired.';
+                } else {
+                    // 1) Mark selected applicant as accepted
+                    $acceptStmt = $pdo->prepare(
+                        'UPDATE applications
+                         SET status = :accepted
+                         WHERE id = :app_id AND project_id = :project_id'
+                    );
+                    $acceptStmt->execute([
+                        ':accepted'   => 'accepted',
+                        ':app_id'     => $applicationId,
+                        ':project_id' => $projectId,
+                    ]);
+
+                    // 2) Decline all other pending applicants on this project
+                    $rejectOthersStmt = $pdo->prepare(
+                        'UPDATE applications
+                         SET status = :rejected
+                         WHERE project_id = :project_id
+                           AND id <> :app_id
+                           AND status = :pending'
+                    );
+                    $rejectOthersStmt->execute([
+                        ':rejected'   => 'rejected',
+                        ':project_id' => $projectId,
+                        ':app_id'     => $applicationId,
+                        ':pending'    => 'pending',
+                    ]);
+
+                    // 3) Move project status to in_progress
+                    $updateProjectStmt = $pdo->prepare(
+                        'UPDATE projects
+                         SET status = :in_progress
+                         WHERE id = :project_id AND business_id = :business_id'
+                    );
+                    $updateProjectStmt->execute([
+                        ':in_progress' => 'in_progress',
+                        ':project_id'  => $projectId,
+                        ':business_id' => $businessId,
+                    ]);
+
+                    $pdo->commit();
+
+                    set_flash(
+                        'success',
+                        'You hired ' . $targetApp['full_name'] . '! The project is now In Progress and other pending applications were declined.'
+                    );
+                    header('Location: ' . BASE_URL . '/business/review_applicants.php?project_id=' . $projectId);
+                    exit;
+                }
+            } catch (PDOException $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $errors[] = 'Could not complete hiring right now. Please try again.';
+            }
+        }
+    } elseif ($action === 'reject') {
+        // Decline a single pending applicant while keeping the project open
+        if ($project['status'] !== 'open') {
+            $errors[] = 'You can only decline pending applicants while the project is open.';
+        } else {
+            try {
+                $rejectStmt = $pdo->prepare(
+                    'UPDATE applications
+                     SET status = :rejected
+                     WHERE id = :app_id
+                       AND project_id = :project_id
+                       AND status = :pending'
+                );
+                $rejectStmt->execute([
+                    ':rejected'   => 'rejected',
+                    ':app_id'     => $applicationId,
+                    ':project_id' => $projectId,
+                    ':pending'    => 'pending',
+                ]);
+
+                if ($rejectStmt->rowCount() > 0) {
+                    set_flash('info', 'Applicant has been declined.');
+                    header('Location: ' . BASE_URL . '/business/review_applicants.php?project_id=' . $projectId);
+                    exit;
+                }
+
+                $errors[] = 'Only pending applications can be declined.';
+            } catch (PDOException $e) {
+                $errors[] = 'Could not update the applicant status right now. Please try again.';
+            }
+        }
+    } elseif ($action === 'complete_and_rate') {
+        // Approve submitted deliverable, complete project, and publish verified portfolio item
+        $rating   = (int) ($_POST['rating'] ?? 0);
+        $feedback = trim((string) ($_POST['feedback'] ?? ''));
+
+        $ratingForm = [
+            'application_id' => $applicationId,
+            'rating'         => $rating,
+            'feedback'       => $feedback,
+        ];
+
+        if ($project['status'] !== 'in_progress') {
+            $errors[] = 'Only in-progress projects with a submitted deliverable can be completed and rated.';
+        }
+
+        if ($rating < 1 || $rating > 5) {
+            $errors[] = 'Please select a star rating between 1 and 5.';
+        }
+
+        if ($feedback === '' || mb_strlen($feedback) < 10) {
+            $errors[] = 'Please write constructive feedback (at least 10 characters) for the student\'s verified portfolio.';
+        } elseif (mb_strlen($feedback) > 2000) {
+            $errors[] = 'Feedback must be 2,000 characters or fewer.';
+        }
+
+        if (empty($errors)) {
+            try {
+                $pdo->beginTransaction();
+
+                // Verify the application is submitted for this project
+                $subCheck = $pdo->prepare(
+                    'SELECT a.id, a.student_id, a.deliverable_url, a.status, u.full_name
+                     FROM applications a
+                     INNER JOIN users u ON u.id = a.student_id
+                     WHERE a.id = :app_id AND a.project_id = :project_id
+                     LIMIT 1'
+                );
+                $subCheck->execute([
+                    ':app_id'     => $applicationId,
+                    ':project_id' => $projectId,
+                ]);
+                $submittedApp = $subCheck->fetch();
+
+                if (!$submittedApp) {
+                    $pdo->rollBack();
+                    $errors[] = 'Submitted application not found for this project.';
+                } elseif ($submittedApp['status'] !== 'submitted') {
+                    $pdo->rollBack();
+                    $errors[] = 'You can only rate and complete an application after the student submits their deliverable.';
+                } else {
+                    // 1) Mark application as completed
+                    $completeApp = $pdo->prepare(
+                        'UPDATE applications
+                         SET status = :completed
+                         WHERE id = :app_id AND project_id = :project_id'
+                    );
+                    $completeApp->execute([
+                        ':completed'  => 'completed',
+                        ':app_id'     => $applicationId,
+                        ':project_id' => $projectId,
+                    ]);
+
+                    // 2) Mark project as completed
+                    $completeProject = $pdo->prepare(
+                        'UPDATE projects
+                         SET status = :completed
+                         WHERE id = :project_id AND business_id = :business_id'
+                    );
+                    $completeProject->execute([
+                        ':completed'   => 'completed',
+                        ':project_id'  => $projectId,
+                        ':business_id' => $businessId,
+                    ]);
+
+                    // 3) Insert verified record into portfolio_items
+                    $insertPortfolio = $pdo->prepare(
+                        'INSERT INTO portfolio_items
+                            (student_id, project_id, business_id, project_title,
+                             skills_used, deliverable_url, rating, feedback)
+                         VALUES
+                            (:student_id, :project_id, :business_id, :project_title,
+                             :skills_used, :deliverable_url, :rating, :feedback)'
+                    );
+                    $insertPortfolio->execute([
+                        ':student_id'      => (int) $submittedApp['student_id'],
+                        ':project_id'      => $projectId,
+                        ':business_id'     => $businessId,
+                        ':project_title'   => (string) $project['title'],
+                        ':skills_used'     => (string) $project['skills_required'],
+                        ':deliverable_url' => $submittedApp['deliverable_url'] ?: null,
+                        ':rating'          => $rating,
+                        ':feedback'        => $feedback,
+                    ]);
+
+                    $pdo->commit();
+
+                    set_flash(
+                        'success',
+                        'Project completed! Your ' . $rating . '-star review has been added to ' . $submittedApp['full_name'] . '\'s verified portfolio.'
+                    );
+                    header('Location: ' . BASE_URL . '/business/review_applicants.php?project_id=' . $projectId);
+                    exit;
+                }
+            } catch (PDOException $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                if ((string) $e->getCode() === '23000') {
+                    $errors[] = 'This project has already been rated and added to the student\'s portfolio.';
+                } else {
+                    $errors[] = 'Could not save your rating right now. Please try again.';
+                }
+            }
+        }
     }
+}
 
+// 3. Fetch Applicants (with Student Profiles & Past Verified Rating Stats) and Completed Portfolio Record
+$applicants        = [];
+$completedPortfolio = null;
+
+if ($project !== null) {
     try {
-
-        $pdo->beginTransaction();
-
-        // Check application ownership and lock project/application
-        $sql = "
-            SELECT
-                a.id,
-                a.project_id,
-                a.status AS application_status,
-                p.status AS project_status
-            FROM applications a
-            INNER JOIN projects p
-                ON p.id = a.project_id
-            WHERE a.id = :application_id
-              AND a.project_id = :project_id
-              AND p.business_id = :business_id
-            FOR UPDATE
-        ";
-
-        $stmt = $pdo->prepare($sql);
-
-        $stmt->execute([
-            ':application_id' => $applicationId,
-            ':project_id' => $projectId,
-            ':business_id' => $businessId
-        ]);
-
-        $application = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$application) {
-            throw new Exception('Application not found or access denied.');
-        }
-
-        if ($application['application_status'] !== 'pending') {
-            throw new Exception('This application has already been reviewed.');
-        }
-
-        if (!in_array(
-            $application['project_status'],
-            ['open', 'in_progress'],
-            true
-        )) {
-            throw new Exception('This project is not accepting applications.');
-        }
-
-        // ACCEPT APPLICATION
-        if ($action === 'accept') {
-
-            $updateSql = "
-                UPDATE applications
-                SET status = 'accepted'
-                WHERE id = :application_id
-                  AND status = 'pending'
-            ";
-
-            $updateStmt = $pdo->prepare($updateSql);
-
-            $updateStmt->execute([
-                ':application_id' => $applicationId
-            ]);
-
-            if ($updateStmt->rowCount() !== 1) {
-                throw new Exception('Could not accept application.');
-            }
-
-            // Multiple students can be accepted for one project
-            $projectSql = "
-                UPDATE projects
-                SET status = 'in_progress'
-                WHERE id = :project_id
-                  AND business_id = :business_id
-                  AND status = 'open'
-            ";
-
-            $projectStmt = $pdo->prepare($projectSql);
-
-            $projectStmt->execute([
-                ':project_id' => $projectId,
-                ':business_id' => $businessId
-            ]);
-
-            $successMessage = 'Student accepted successfully!';
-        }
-
-        // REJECT APPLICATION
-        if ($action === 'reject') {
-
-            $updateSql = "
-                UPDATE applications
-                SET status = 'rejected'
-                WHERE id = :application_id
-                  AND status = 'pending'
-            ";
-
-            $updateStmt = $pdo->prepare($updateSql);
-
-            $updateStmt->execute([
-                ':application_id' => $applicationId
-            ]);
-
-            if ($updateStmt->rowCount() !== 1) {
-                throw new Exception('Could not reject application.');
-            }
-
-            $successMessage = 'Student rejected successfully!';
-        }
-
-        $pdo->commit();
-
-        set_flash('success', $successMessage);
-
-    } catch (Throwable $e) {
-
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-
-        error_log($e->getMessage());
-
-        set_flash(
-            'error',
-            'The action could not be completed. Please try again.'
+        $appsStmt = $pdo->prepare(
+            'SELECT a.id, a.project_id, a.student_id, a.cover_note, a.sample_work_url,
+                    a.deliverable_url, a.status, a.applied_at, a.updated_at,
+                    u.full_name AS student_name, u.email AS student_email,
+                    sp.department, sp.academic_year, sp.skills, sp.bio, sp.portfolio_url,
+                    (SELECT COUNT(*) FROM portfolio_items pi WHERE pi.student_id = a.student_id) AS verified_count,
+                    (SELECT ROUND(AVG(pi2.rating), 1) FROM portfolio_items pi2 WHERE pi2.student_id = a.student_id) AS avg_rating
+             FROM applications a
+             INNER JOIN users u ON u.id = a.student_id
+             LEFT JOIN student_profiles sp ON sp.user_id = a.student_id
+             WHERE a.project_id = :project_id
+             ORDER BY FIELD(a.status, \'submitted\', \'accepted\', \'completed\', \'pending\', \'rejected\'),
+                      a.applied_at ASC'
         );
-    }
+        $appsStmt->execute([':project_id' => $projectId]);
+        $applicants = $appsStmt->fetchAll();
 
-    header(
-        'Location: review_applicants.php?project_id=' . $projectId
-    );
-    exit;
-}
-
-/*
-|--------------------------------------------------------------------------
-| 4. Flash Messages
-|--------------------------------------------------------------------------
-*/
-
-$flash = get_flash();
-
-/*
-|--------------------------------------------------------------------------
-| 5. Get Business Projects
-|--------------------------------------------------------------------------
-*/
-
-$projectsSql = "
-    SELECT
-        p.id,
-        p.title,
-        p.description,
-        p.budget,
-        p.deadline,
-        p.status,
-        COUNT(a.id) AS total_applicants
-    FROM projects p
-    LEFT JOIN applications a
-        ON a.project_id = p.id
-    WHERE p.business_id = :business_id
-    GROUP BY
-        p.id,
-        p.title,
-        p.description,
-        p.budget,
-        p.deadline,
-        p.status,
-        p.created_at
-    ORDER BY p.created_at DESC
-";
-
-$projectsStmt = $pdo->prepare($projectsSql);
-
-$projectsStmt->execute([
-    ':business_id' => $businessId
-]);
-
-$projects = $projectsStmt->fetchAll(PDO::FETCH_ASSOC);
-
-/*
-|--------------------------------------------------------------------------
-| 6. Get Selected Project
-|--------------------------------------------------------------------------
-*/
-
-$selectedProjectId = filter_input(
-    INPUT_GET,
-    'project_id',
-    FILTER_VALIDATE_INT
-);
-
-$selectedProject = null;
-$applicants = [];
-
-if ($selectedProjectId) {
-
-    // Check that this project belongs to the logged-in business
-    $selectedSql = "
-        SELECT *
-        FROM projects
-        WHERE id = :project_id
-          AND business_id = :business_id
-    ";
-
-    $selectedStmt = $pdo->prepare($selectedSql);
-
-    $selectedStmt->execute([
-        ':project_id' => $selectedProjectId,
-        ':business_id' => $businessId
-    ]);
-
-    $selectedProject = $selectedStmt->fetch(PDO::FETCH_ASSOC);
-
-    if ($selectedProject) {
-
-        // Get students who applied for this project
-        $applicantsSql = "
-            SELECT
-                a.id AS application_id,
-                a.cover_note,
-                a.sample_work_url,
-                a.status AS application_status,
-                a.applied_at,
-
-                u.id AS student_id,
-                u.full_name,
-                u.email,
-
-                sp.department,
-                sp.academic_year,
-                sp.skills,
-                sp.bio,
-                sp.portfolio_url
-
-            FROM applications a
-
-            INNER JOIN users u
-                ON u.id = a.student_id
-
-            LEFT JOIN student_profiles sp
-                ON sp.user_id = u.id
-
-            WHERE a.project_id = :project_id
-
-            ORDER BY
-                CASE
-                    WHEN a.status = 'pending' THEN 1
-                    WHEN a.status = 'accepted' THEN 2
-                    WHEN a.status = 'rejected' THEN 3
-                    ELSE 4
-                END,
-                a.applied_at DESC
-        ";
-
-        $applicantsStmt = $pdo->prepare($applicantsSql);
-
-        $applicantsStmt->execute([
-            ':project_id' => $selectedProjectId
-        ]);
-
-        $applicants = $applicantsStmt->fetchAll(PDO::FETCH_ASSOC);
+        // If the project is completed, fetch the saved verified portfolio review
+        if ($project['status'] === 'completed') {
+            $piStmt = $pdo->prepare(
+                'SELECT pi.id, pi.student_id, pi.deliverable_url, pi.rating, pi.feedback, pi.completed_at,
+                        u.full_name AS student_name
+                 FROM portfolio_items pi
+                 INNER JOIN users u ON u.id = pi.student_id
+                 WHERE pi.project_id = :project_id
+                 LIMIT 1'
+            );
+            $piStmt->execute([':project_id' => $projectId]);
+            $completedPortfolio = $piStmt->fetch() ?: null;
+        }
+    } catch (PDOException $e) {
+        $errors[] = 'Unable to load applicants right now. Please refresh and try again.';
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| 7. Application Status CSS Class
-|--------------------------------------------------------------------------
-*/
+$projectStatusLabels = [
+    'open'        => 'Open',
+    'in_progress' => 'In Progress',
+    'completed'   => 'Completed',
+    'cancelled'   => 'Cancelled',
+];
 
-function statusClass(string $status): string
-{
-    $allowedStatuses = [
-        'pending',
-        'accepted',
-        'rejected',
-        'submitted',
-        'completed'
-    ];
+$appStatusLabels = [
+    'pending'   => 'Pending Review',
+    'accepted'  => 'Hired — In Progress',
+    'submitted' => 'Deliverable Submitted',
+    'completed' => 'Completed & Rated',
+    'rejected'  => 'Declined',
+];
 
-    return in_array($status, $allowedStatuses, true)
-        ? $status
-        : 'unknown';
-}
-
+$pageTitle = $project ? 'Review Applicants: ' . $project['title'] : 'Review Applicants';
+require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
+<style>
+    .project-summary-card {
+        margin-bottom: 1.5rem;
+        border-top: 4px solid #dc563c;
+    }
 
-<head>
+    .summary-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.75rem;
+    }
 
-    <meta charset="UTF-8">
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.3rem 0.8rem;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        white-space: nowrap;
+    }
 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    .badge-open,
+    .badge-accepted {
+        background-color: #e6f7f0;
+        color: #0e7d54;
+    }
 
-    <title>Applicant Review | SkillBridge Local</title>
+    .badge-in_progress,
+    .badge-submitted {
+        background-color: #e8eefc;
+        color: #2b4c9b;
+    }
 
-    <style>
+    .badge-pending {
+        background-color: #fef3c7;
+        color: #92400e;
+    }
 
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+    .badge-completed {
+        background-color: #d1fae5;
+        color: #065f46;
+    }
 
-        body {
-            font-family: Arial, sans-serif;
-            background: #f4f6f9;
-            color: #333;
-            line-height: 1.6;
-        }
+    .badge-rejected,
+    .badge-cancelled {
+        background-color: #fbece8;
+        color: #b42318;
+    }
 
-        .container {
-            max-width: 1150px;
-            margin: 35px auto;
-            padding: 20px;
-        }
+    .meta-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem 1.5rem;
+        font-size: 0.92rem;
+        color: var(--color-text-muted, #5c5973);
+        margin-bottom: 0.85rem;
+    }
 
-        .page-header {
-            margin-bottom: 25px;
-        }
+    .meta-strip strong {
+        color: var(--color-text, #1d1a42);
+    }
 
-        .page-header h1 {
-            color: #1e293b;
-            margin-bottom: 8px;
-        }
+    .completed-banner {
+        margin-bottom: 1.5rem;
+        background-color: #faf7f2;
+        border: 1px solid #e5dfd5;
+        border-left: 4px solid #0e7d54;
+    }
 
-        .page-header p {
-            color: #64748b;
-        }
+    .star-display {
+        color: #d97706;
+        font-size: 1.15rem;
+        letter-spacing: 0.08em;
+    }
 
-        .message {
-            padding: 14px;
-            margin-bottom: 20px;
-            border-radius: 7px;
-        }
+    .applicants-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+    }
 
-        .success {
-            background: #dcfce7;
-            color: #166534;
-        }
+    .applicant-card {
+        border-left: 4px solid #d5cab8;
+    }
 
-        .error {
-            background: #fee2e2;
-            color: #991b1b;
-        }
+    .applicant-card.card-submitted {
+        border-left-color: #2b4c9b;
+    }
 
-        .project-list {
-            display: grid;
-            grid-template-columns:
-                repeat(auto-fit, minmax(230px, 1fr));
-            gap: 18px;
-            margin-bottom: 30px;
-        }
+    .applicant-card.card-accepted,
+    .applicant-card.card-completed {
+        border-left-color: #0e7d54;
+    }
 
-        .project-card {
-            background: white;
-            padding: 20px;
-            border-radius: 10px;
-            border: 1px solid #e2e8f0;
-        }
+    .applicant-card.card-pending {
+        border-left-color: #d97706;
+    }
 
-        .project-card h3 {
-            margin-bottom: 10px;
-            color: #1e293b;
-        }
+    .applicant-card.card-rejected {
+        border-left-color: #dc563c;
+        opacity: 0.88;
+    }
 
-        .project-card p {
-            color: #64748b;
-            margin-bottom: 8px;
-            font-size: 14px;
-        }
+    .applicant-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.85rem;
+    }
 
-        .view-btn {
-            display: inline-block;
-            margin-top: 12px;
-            background: #2563eb;
-            color: white;
-            padding: 9px 15px;
-            border-radius: 6px;
-            text-decoration: none;
-        }
+    .student-meta-line {
+        font-size: 0.9rem;
+        color: var(--color-text-muted, #5c5973);
+        margin: 0.2rem 0 0;
+    }
 
-        .view-btn:hover {
-            background: #1d4ed8;
-        }
+    .reputation-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        margin-top: 0.45rem;
+        padding: 0.22rem 0.65rem;
+        border-radius: 999px;
+        background-color: #fef3c7;
+        color: #92400e;
+        font-size: 0.8rem;
+        font-weight: 700;
+    }
 
-        .section-title {
-            margin: 25px 0 15px;
-            color: #1e293b;
-        }
+    .cover-note-box {
+        padding: 0.9rem 1rem;
+        border-radius: 10px;
+        background-color: #faf7f2;
+        border: 1px solid #ece6dc;
+        font-size: 0.94rem;
+        line-height: 1.6;
+        margin: 0.85rem 0;
+    }
 
-        .applicant-card {
-            background: white;
-            padding: 22px;
-            margin-bottom: 18px;
-            border-radius: 10px;
-            border: 1px solid #e2e8f0;
-        }
+    .links-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 1.25rem;
+        font-size: 0.9rem;
+        margin: 0.75rem 0;
+    }
 
-        .applicant-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            flex-wrap: wrap;
-            margin-bottom: 15px;
-        }
+    .action-bar {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-top: 1rem;
+        padding-top: 0.95rem;
+        border-top: 1px solid var(--color-border, #ece6dc);
+    }
 
-        .applicant-header h3 {
-            color: #1e293b;
-        }
+    .hire-disclosure summary {
+        list-style: none;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        padding: 0.55rem 1.05rem;
+        border-radius: 8px;
+        background-color: #0e7d54;
+        color: #ffffff;
+        font-size: 0.9rem;
+        font-weight: 700;
+        transition: background-color 0.15s ease;
+    }
 
-        .applicant-info p {
-            margin: 7px 0;
-            color: #475569;
-            overflow-wrap: anywhere;
-        }
+    .hire-disclosure summary::-webkit-details-marker {
+        display: none;
+    }
 
-        .status {
-            display: inline-block;
-            padding: 5px 12px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: bold;
-            text-transform: capitalize;
-        }
+    .hire-disclosure summary:hover {
+        background-color: #0b6543;
+    }
 
-        .status.pending {
-            background: #fef3c7;
-            color: #92400e;
-        }
+    .hire-confirm-box {
+        margin-top: 0.65rem;
+        padding: 0.8rem 1rem;
+        border-radius: 8px;
+        background-color: #e6f7f0;
+        border: 1px solid #bce6d5;
+        font-size: 0.86rem;
+        color: #065f46;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
 
-        .status.accepted {
-            background: #dcfce7;
-            color: #166534;
-        }
+    .deliverable-review-panel {
+        margin-top: 1rem;
+        padding: 1.15rem 1.25rem;
+        border-radius: 12px;
+        background-color: #f3f6fd;
+        border: 1px solid #c7d6fa;
+    }
 
-        .status.rejected {
-            background: #fee2e2;
-            color: #991b1b;
-        }
+    .deliverable-review-panel h3 {
+        color: #1e3a8a;
+        margin-bottom: 0.4rem;
+        font-size: 1.05rem;
+    }
 
-        .status.submitted {
-            background: #dbeafe;
-            color: #1e40af;
-        }
+    .deliverable-link-box {
+        padding: 0.75rem 0.95rem;
+        background-color: #ffffff;
+        border: 1px solid #d4e0fa;
+        border-radius: 8px;
+        margin: 0.75rem 0 1.1rem;
+        word-break: break-all;
+    }
 
-        .status.completed {
-            background: #ede9fe;
-            color: #5b21b6;
-        }
+    .rating-picker {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.35rem;
+    }
 
-        .actions {
-            display: flex;
-            gap: 10px;
-            margin-top: 18px;
-        }
+    .rating-option {
+        position: relative;
+    }
 
-        .btn {
-            border: none;
-            padding: 10px 18px;
-            border-radius: 6px;
-            cursor: pointer;
-            color: white;
-            font-weight: bold;
-        }
+    .rating-option input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+    }
 
-        .accept-btn {
-            background: #16a34a;
-        }
+    .rating-option label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.45rem 0.85rem;
+        border-radius: 8px;
+        border: 1px solid #d5cab8;
+        background-color: #ffffff;
+        cursor: pointer;
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: var(--color-text, #1d1a42);
+        transition: all 0.15s ease;
+    }
 
-        .accept-btn:hover {
-            background: #15803d;
-        }
+    .rating-option input:checked + label {
+        background-color: #fef3c7;
+        border-color: #d97706;
+        color: #92400e;
+    }
 
-        .reject-btn {
-            background: #dc2626;
-        }
+    .rating-option input:focus-visible + label {
+        outline: 2px solid #2b4c9b;
+        outline-offset: 2px;
+    }
 
-        .reject-btn:hover {
-            background: #b91c1c;
-        }
+    .waiting-panel {
+        margin-top: 1rem;
+        padding: 0.9rem 1rem;
+        border-radius: 10px;
+        background-color: #e6f7f0;
+        border: 1px solid #bce6d5;
+        font-size: 0.9rem;
+        color: #065f46;
+    }
 
-        .empty {
-            background: white;
-            padding: 25px;
-            text-align: center;
-            border-radius: 10px;
-            color: #64748b;
-        }
+    .empty-box {
+        text-align: center;
+        padding: 2.75rem 1.5rem;
+    }
 
-        .back-link {
-            display: inline-block;
-            margin-bottom: 20px;
-            color: #2563eb;
-            text-decoration: none;
-        }
+    .empty-box p {
+        max-width: 500px;
+        margin: 0.5rem auto 1.25rem;
+    }
+</style>
 
-        @media (max-width: 600px) {
-
-            .container {
-                padding: 12px;
-            }
-
-            .actions {
-                flex-direction: column;
-            }
-
-            .btn {
-                width: 100%;
-            }
-
-        }
-
-    </style>
-
-</head>
-
-<body>
-
-<div class="container">
-
-    <!-- PAGE HEADER -->
-
-    <div class="page-header">
-
-        <h1>Applicant Review & Hiring</h1>
-
-        <p>
-            Review student applications and select candidates
-            for your projects.
-        </p>
-
+<div class="page-header">
+    <div>
+        <h1>Review Applicants</h1>
+        <p class="text-muted">Inspect student profiles, hire a candidate, and rate completed deliverables.</p>
     </div>
-
-
-    <!-- FLASH MESSAGE -->
-
-    <?php if ($flash): ?>
-
-        <div class="message <?= e($flash['type']) ?>">
-
-            <?= e($flash['message']) ?>
-
-        </div>
-
-    <?php endif; ?>
-
-
-    <!-- PROJECT LIST -->
-
-    <h2 class="section-title">Your Projects</h2>
-
-    <?php if (empty($projects)): ?>
-
-        <div class="empty">
-            You have not posted any projects yet.
-        </div>
-
-    <?php else: ?>
-
-        <div class="project-list">
-
-            <?php foreach ($projects as $project): ?>
-
-                <div class="project-card">
-
-                    <h3><?= e($project['title']) ?></h3>
-
-                    <p>
-                        Applicants:
-                        <?= (int) $project['total_applicants'] ?>
-                    </p>
-
-                    <p>
-                        Budget:
-                        <?= e((string) $project['budget']) ?>
-                    </p>
-
-                    <p>
-                        Status:
-                        <?= e($project['status']) ?>
-                    </p>
-
-                    <a
-                        class="view-btn"
-                        href="review_applicants.php?project_id=<?= (int) $project['id'] ?>"
-                    >
-                        Review Applicants
-                    </a>
-
-                </div>
-
-            <?php endforeach; ?>
-
-        </div>
-
-    <?php endif; ?>
-
-
-    <!-- SELECTED PROJECT -->
-
-    <?php if ($selectedProject): ?>
-
-        <a href="review_applicants.php" class="back-link">
-            &larr; Back to Projects
-        </a>
-
-        <h2 class="section-title">
-            Applicants for:
-            <?= e($selectedProject['title']) ?>
-        </h2>
-
-        <p>
-            Project Status:
-
-            <span class="status <?= e(statusClass($selectedProject['status'])) ?>">
-                <?= e($selectedProject['status']) ?>
-            </span>
-        </p>
-
-
-        <!-- APPLICANTS -->
-
-        <?php if (empty($applicants)): ?>
-
-            <div class="empty">
-                No students have applied for this project yet.
-            </div>
-
-        <?php else: ?>
-
-            <?php foreach ($applicants as $applicant): ?>
-
-                <div class="applicant-card">
-
-                    <div class="applicant-header">
-
-                        <h3>
-                            <?= e($applicant['full_name']) ?>
-                        </h3>
-
-                        <span class="status <?= e(statusClass($applicant['application_status'])) ?>">
-                            <?= e($applicant['application_status']) ?>
-                        </span>
-
-                    </div>
-
-
-                    <!-- STUDENT INFORMATION -->
-
-                    <div class="applicant-info">
-
-                        <p>
-                            <strong>Email:</strong>
-                            <?= e($applicant['email']) ?>
-                        </p>
-
-                        <p>
-                            <strong>Department:</strong>
-                            <?= e($applicant['department'] ?? 'Not provided') ?>
-                        </p>
-
-                        <p>
-                            <strong>Academic Year:</strong>
-                            <?= e($applicant['academic_year'] ?? 'Not provided') ?>
-                        </p>
-
-                        <p>
-                            <strong>Skills:</strong>
-                            <?= e($applicant['skills'] ?? 'Not provided') ?>
-                        </p>
-
-                        <p>
-                            <strong>About Student:</strong>
-                            <?= e($applicant['bio'] ?? 'Not provided') ?>
-                        </p>
-
-                        <p>
-                            <strong>Cover Note:</strong>
-                            <?= nl2br(e($applicant['cover_note'] ?? 'No cover note provided')) ?>
-                        </p>
-
-                        <p>
-                            <strong>Applied At:</strong>
-                            <?= e($applicant['applied_at']) ?>
-                        </p>
-
-
-                        <?php if (!empty($applicant['sample_work_url'])): ?>
-
-                            <p>
-                                <strong>Sample Work:</strong>
-
-                                <a
-                                    href="<?= e($applicant['sample_work_url']) ?>"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    View Sample Work
-                                </a>
-                            </p>
-
-                        <?php endif; ?>
-
-
-                        <?php if (!empty($applicant['portfolio_url'])): ?>
-
-                            <p>
-                                <strong>Portfolio:</strong>
-
-                                <a
-                                    href="<?= e($applicant['portfolio_url']) ?>"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    View Portfolio
-                                </a>
-                            </p>
-
-                        <?php endif; ?>
-
-                    </div>
-
-
-                    <!-- ACCEPT / REJECT -->
-
-                    <?php if (
-                        $applicant['application_status'] === 'pending'
-                        && in_array(
-                            $selectedProject['status'],
-                            ['open', 'in_progress'],
-                            true
-                        )
-                    ): ?>
-
-                        <div class="actions">
-
-                            <!-- ACCEPT -->
-
-                            <form
-                                method="POST"
-                                onsubmit="return confirm('Accept this student?');"
-                            >
-
-                                <?= csrf_field() ?>
-
-                                <input
-                                    type="hidden"
-                                    name="application_id"
-                                    value="<?= (int) $applicant['application_id'] ?>"
-                                >
-
-                                <input
-                                    type="hidden"
-                                    name="project_id"
-                                    value="<?= (int) $selectedProject['id'] ?>"
-                                >
-
-                                <input
-                                    type="hidden"
-                                    name="action"
-                                    value="accept"
-                                >
-
-                                <button
-                                    type="submit"
-                                    class="btn accept-btn"
-                                >
-                                    Accept
-                                </button>
-
-                            </form>
-
-
-                            <!-- REJECT -->
-
-                            <form
-                                method="POST"
-                                onsubmit="return confirm('Reject this student?');"
-                            >
-
-                                <?= csrf_field() ?>
-
-                                <input
-                                    type="hidden"
-                                    name="application_id"
-                                    value="<?= (int) $applicant['application_id'] ?>"
-                                >
-
-                                <input
-                                    type="hidden"
-                                    name="project_id"
-                                    value="<?= (int) $selectedProject['id'] ?>"
-                                >
-
-                                <input
-                                    type="hidden"
-                                    name="action"
-                                    value="reject"
-                                >
-
-                                <button
-                                    type="submit"
-                                    class="btn reject-btn"
-                                >
-                                    Reject
-                                </button>
-
-                            </form>
-
-                        </div>
-
-                    <?php endif; ?>
-
-                </div>
-
-            <?php endforeach; ?>
-
-        <?php endif; ?>
-
-
-    <?php elseif ($selectedProjectId): ?>
-
-        <div class="message error">
-            Project not found or you do not have permission to view it.
-        </div>
-
-    <?php endif; ?>
-
+    <a href="<?= BASE_URL ?>/business/manage_projects.php" class="btn btn-outline">&larr; Back to My Projects</a>
 </div>
 
-</body>
-</html>
+<?php if (!empty($errors)): ?>
+    <div class="alert alert-error" role="alert">
+        <strong>Please fix the following:</strong>
+        <ul class="error-list">
+            <?php foreach ($errors as $error): ?>
+                <li><?= e($error) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
+
+<?php if (!$project): ?>
+    <section class="card empty-box">
+        <h2>Project Not Found</h2>
+        <p class="text-muted">
+            We couldn't find a project matching that ID under your business account. Choose one of your projects from your dashboard to review its applicants.
+        </p>
+        <a href="<?= BASE_URL ?>/business/manage_projects.php" class="btn btn-business">Go to Manage Projects</a>
+    </section>
+<?php else: ?>
+    <?php
+    $projectStatus = (string) $project['status'];
+    $projectSkills = array_filter(
+        array_map('trim', explode(',', (string) ($project['skills_required'] ?? ''))),
+        static fn(string $s): bool => $s !== ''
+    );
+    ?>
+
+    <!-- Project Overview Banner -->
+    <section class="card project-summary-card" aria-label="Project Summary">
+        <div class="summary-top">
+            <div>
+                <span class="role-pill role-pill-business" style="margin-bottom: 0.45rem;">Your Project</span>
+                <h2 style="margin: 0;"><?= e($project['title']) ?></h2>
+            </div>
+            <span class="status-badge badge-<?= e($projectStatus) ?>">
+                <?= e($projectStatusLabels[$projectStatus] ?? ucfirst($projectStatus)) ?>
+            </span>
+        </div>
+
+        <div class="meta-strip">
+            <span>Budget: <strong>ETB <?= number_format((float) $project['budget'], 2) ?></strong></span>
+            <span>Deadline: <strong><?= e(date('M j, Y', strtotime((string) $project['deadline']))) ?></strong></span>
+            <span>Applicants: <strong><?= count($applicants) ?></strong></span>
+        </div>
+
+        <?php if (!empty($projectSkills)): ?>
+            <div class="skill-tags">
+                <?php foreach ($projectSkills as $skill): ?>
+                    <span class="skill-tag"><?= e($skill) ?></span>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
+
+    <!-- Completed Project Verified Review Summary -->
+    <?php if ($completedPortfolio): ?>
+        <?php $earnedStars = max(1, min(5, (int) $completedPortfolio['rating'])); ?>
+        <section class="card completed-banner" aria-label="Completed Review Summary">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                <div>
+                    <h2 style="margin: 0 0 0.25rem; font-size: 1.15rem;">Project Completed &amp; Verified</h2>
+                    <p class="text-muted" style="margin: 0; font-size: 0.9rem;">
+                        Completed by <strong><?= e($completedPortfolio['student_name']) ?></strong> on
+                        <?= e(date('M j, Y', strtotime((string) $completedPortfolio['completed_at']))) ?>
+                    </p>
+                </div>
+                <a href="<?= BASE_URL ?>/student/portfolio.php?student_id=<?= (int) $completedPortfolio['student_id'] ?>" class="btn btn-outline btn-sm">
+                    View Student's Verified Portfolio &rarr;
+                </a>
+            </div>
+
+            <div style="margin-top: 0.85rem;">
+                <span class="star-display" aria-label="Rated <?= $earnedStars ?> out of 5 stars">
+                    <?= str_repeat('&#9733;', $earnedStars) . str_repeat('&#9734;', 5 - $earnedStars) ?>
+                </span>
+                <strong style="margin-left: 0.35rem;"><?= $earnedStars ?> / 5 Stars</strong>
+            </div>
+
+            <p style="margin: 0.6rem 0 0; font-style: italic;">
+                &ldquo;<?= e($completedPortfolio['feedback']) ?>&rdquo;
+            </p>
+
+            <?php if (!empty($completedPortfolio['deliverable_url'])): ?>
+                <p style="margin: 0.65rem 0 0; font-size: 0.9rem;">
+                    <strong>Final Deliverable:</strong>
+                    <a href="<?= e($completedPortfolio['deliverable_url']) ?>" target="_blank" rel="noopener noreferrer">
+                        <?= e($completedPortfolio['deliverable_url']) ?> &nearr;
+                    </a>
+                </p>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
+
+    <!-- Applicants List -->
+    <?php if (empty($applicants)): ?>
+        <section class="card empty-box">
+            <h2>No Applicants Yet</h2>
+            <p class="text-muted">
+                No university students have applied to this project yet. As long as the project status is <strong>Open</strong>, it is visible to students on the Browse Projects page.
+            </p>
+            <a href="<?= BASE_URL ?>/browse_projects.php" class="btn btn-outline">View Public Project Board</a>
+        </section>
+    <?php else: ?>
+        <section class="applicants-stack" aria-label="Project Applicants">
+            <?php foreach ($applicants as $app): ?>
+                <?php
+                $appId         = (int) $app['id'];
+                $studentId     = (int) $app['student_id'];
+                $appStatus     = (string) $app['status'];
+                $verifiedCount = (int) ($app['verified_count'] ?? 0);
+                $avgRating     = $app['avg_rating'] !== null ? (float) $app['avg_rating'] : null;
+
+                $studentSkills = array_filter(
+                    array_map('trim', explode(',', (string) ($app['skills'] ?? ''))),
+                    static fn(string $s): bool => $s !== ''
+                );
+
+                $selectedRating = ($ratingForm['application_id'] === $appId) ? (int) $ratingForm['rating'] : 5;
+                $draftFeedback  = ($ratingForm['application_id'] === $appId) ? (string) $ratingForm['feedback'] : '';
+                ?>
+                <article class="card applicant-card card-<?= e($appStatus) ?>">
+                    <div class="applicant-header">
+                        <div>
+                            <h3 style="margin: 0; font-size: 1.18rem;">
+                                <?= e($app['student_name']) ?>
+                            </h3>
+                            <p class="student-meta-line">
+                                <?= e($app['department'] ?: 'Department not listed') ?>
+                                <?php if (!empty($app['academic_year'])): ?>
+                                    &middot; <?= e($app['academic_year']) ?>
+                                <?php endif; ?>
+                                &middot; Applied <?= e(date('M j, Y', strtotime((string) $app['applied_at']))) ?>
+                            </p>
+
+                            <?php if ($verifiedCount > 0 && $avgRating !== null): ?>
+                                <span class="reputation-pill">
+                                    &#9733; <?= number_format($avgRating, 1) ?>/5 avg &middot; <?= $verifiedCount ?> verified <?= $verifiedCount === 1 ? 'project' : 'projects' ?>
+                                </span>
+                            <?php endif; ?>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                            <span class="status-badge badge-<?= e($appStatus) ?>">
+                                <?= e($appStatusLabels[$appStatus] ?? ucfirst($appStatus)) ?>
+                            </span>
+                            <a href="<?= BASE_URL ?>/student/portfolio.php?student_id=<?= $studentId ?>" class="btn btn-outline btn-sm">
+                                View Portfolio
+                            </a>
+                        </div>
+                    </div>
+
+                    <?php if (!empty($studentSkills)): ?>
+                        <div class="skill-tags" style="margin-bottom: 0.75rem;">
+                            <?php foreach ($studentSkills as $skill): ?>
+                                <span class="skill-tag"><?= e($skill) ?></span>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if (!empty($app['bio'])): ?>
+                        <p class="text-muted" style="font-size: 0.9rem; margin: 0 0 0.75rem;">
+                            <strong>Student Bio:</strong> <?= e($app['bio']) ?>
+                        </p>
+                    <?php endif; ?>
+
+                    <div class="cover-note-box">
+                        <strong>Cover Note / Pitch:</strong>
+                        <p style="margin: 0.4rem 0 0;"><?= nl2br(e($app['cover_note'])) ?></p>
+                    </div>
+
+                    <div class="links-row">
+                        <span><strong>Contact:</strong> <?= e($app['student_email']) ?></span>
+                        <?php if (!empty($app['sample_work_url'])): ?>
+                            <span>
+                                <strong>Sample Work:</strong>
+                                <a href="<?= e($app['sample_work_url']) ?>" target="_blank" rel="noopener noreferrer">
+                                    Open Link &nearr;
+                                </a>
+                            </span>
+                        <?php endif; ?>
+                        <?php if (!empty($app['portfolio_url'])): ?>
+                            <span>
+                                <strong>External Profile:</strong>
+                                <a href="<?= e($app['portfolio_url']) ?>" target="_blank" rel="noopener noreferrer">
+                                    Visit Link &nearr;
+                                </a>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+
+                    <!-- PENDING + PROJECT OPEN: Hire or Decline Controls -->
+                    <?php if ($projectStatus === 'open' && $appStatus === 'pending'): ?>
+                        <div class="action-bar">
+                            <details class="hire-disclosure">
+                                <summary>Hire <?= e($app['student_name']) ?></summary>
+                                <div class="hire-confirm-box">
+                                    <span>Hiring this student sets the project to <strong>In Progress</strong> and declines other pending applicants.</span>
+                                    <form method="POST" action="" style="margin: 0;">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="project_id" value="<?= $projectId ?>">
+                                        <input type="hidden" name="application_id" value="<?= $appId ?>">
+                                        <input type="hidden" name="action" value="hire">
+                                        <button type="submit" class="btn btn-student btn-sm">Confirm Hire</button>
+                                    </form>
+                                </div>
+                            </details>
+
+                            <form method="POST" action="" style="margin: 0;">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="project_id" value="<?= $projectId ?>">
+                                <input type="hidden" name="application_id" value="<?= $appId ?>">
+                                <input type="hidden" name="action" value="reject">
+                                <button type="submit" class="btn btn-outline btn-sm">Decline</button>
+                            </form>
+                        </div>
+
+                    <!-- ACCEPTED: Waiting for Student Deliverable -->
+                    <?php elseif ($appStatus === 'accepted'): ?>
+                        <div class="waiting-panel">
+                            <strong>Hired Candidate:</strong> Waiting for <strong><?= e($app['student_name']) ?></strong> to submit their completed deliverable link from their Student Dashboard.
+                        </div>
+
+                    <!-- SUBMITTED: Inspect Deliverable + 1-5 Star Rating & Completion Form -->
+                    <?php elseif ($appStatus === 'submitted' && $projectStatus === 'in_progress'): ?>
+                        <div class="deliverable-review-panel">
+                            <h3>Deliverable Submitted — Review &amp; Rate Student</h3>
+                            <p class="text-muted" style="margin: 0; font-size: 0.9rem;">
+                                Open the student's deliverable below. When you are satisfied with the work, leave a 1–5 star rating and feedback to close the project and publish a verified entry on their portfolio.
+                            </p>
+
+                            <div class="deliverable-link-box">
+                                <strong>Submitted Deliverable URL:</strong><br>
+                                <?php if (!empty($app['deliverable_url'])): ?>
+                                    <a href="<?= e($app['deliverable_url']) ?>" target="_blank" rel="noopener noreferrer">
+                                        <?= e($app['deliverable_url']) ?> &nearr;
+                                    </a>
+                                <?php else: ?>
+                                    <span class="text-muted">No URL provided.</span>
+                                <?php endif; ?>
+                            </div>
+
+                            <form method="POST" action="" novalidate>
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="project_id" value="<?= $projectId ?>">
+                                <input type="hidden" name="application_id" value="<?= $appId ?>">
+                                <input type="hidden" name="action" value="complete_and_rate">
+
+                                <div class="form-group">
+                                    <label>Rate Student's Work (1–5 Stars) <span aria-hidden="true" style="color: #dc563c;">*</span></label>
+                                    <div class="rating-picker" role="radiogroup" aria-label="Star rating">
+                                        <?php
+                                        $ratingLabels = [
+                                            5 => '5 ★ Excellent',
+                                            4 => '4 ★ Very Good',
+                                            3 => '3 ★ Good',
+                                            2 => '2 ★ Fair',
+                                            1 => '1 ★ Needs Work',
+                                        ];
+                                        foreach ($ratingLabels as $value => $label):
+                                            $radioId = 'rating_' . $appId . '_' . $value;
+                                        ?>
+                                            <div class="rating-option">
+                                                <input
+                                                    type="radio"
+                                                    id="<?= e($radioId) ?>"
+                                                    name="rating"
+                                                    value="<?= $value ?>"
+                                                    <?= $selectedRating === $value ? 'checked' : '' ?>
+                                                    required
+                                                >
+                                                <label for="<?= e($radioId) ?>"><?= e($label) ?></label>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="feedback_<?= $appId ?>">Written Feedback (Published to Verified Portfolio) <span aria-hidden="true" style="color: #dc563c;">*</span></label>
+                                    <textarea
+                                        id="feedback_<?= $appId ?>"
+                                        name="feedback"
+                                        rows="4"
+                                        class="form-control"
+                                        minlength="10"
+                                        maxlength="2000"
+                                        placeholder="Share what the student delivered well, their communication, and quality of work..."
+                                        required
+                                    ><?= e($draftFeedback) ?></textarea>
+                                    <p class="form-hint">Minimum 10 characters. This review will appear permanently on the student's verified portfolio.</p>
+                                </div>
+
+                                <button type="submit" class="btn btn-business">
+                                    Approve Deliverable &amp; Publish Rating
+                                </button>
+                            </form>
+                        </div>
+                    <?php endif; ?>
+                </article>
+            <?php endforeach; ?>
+        </section>
+    <?php endif; ?>
+<?php endif; ?>
+
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

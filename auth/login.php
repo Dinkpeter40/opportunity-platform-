@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Login Page (auth/login.php)
+ * Login Page
  * Verifies credentials via password_verify() and redirects users based on their role.
  */
 

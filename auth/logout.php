@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Logout Handler (auth/logout.php)
+ * Logout Handler 
  * Destroys the current user session and redirects to the login page.
  */
 

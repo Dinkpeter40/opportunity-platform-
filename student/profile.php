@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Student Profile Page (student/profile.php)
+ * Student Profile Page 
  * Allows University Students to create and update their skill tags, department,
  * academic year, bio, and external portfolio link.
  */

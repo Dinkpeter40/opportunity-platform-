@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Registration Page (auth/register.php)
+ * Registration Page 
  * Registers a new University Student or Small Business and initializes their profile row.
  */
 

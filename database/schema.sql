@@ -1,6 +1,5 @@
 -- ============================================================
 -- Local Skills-Based Opportunity Matching Platform
--- Database Schema (MySQL 8 / MariaDB / XAMPP)
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS skill_matching_platform

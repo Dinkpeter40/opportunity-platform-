@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Business Profile Setup Page (business/profile.php)
+ * Business Profile Setup Page 
  * Allows Small Businesses to manage their company name, category, location,
  * description, and website URL.
  */

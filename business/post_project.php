@@ -2,8 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Post a Small Project (business/post_project.php)
- * Assigned to: Bezawit (Branch: feature/bezawit-projects)
+ * Post a Small Project 
  *
  * Allows logged-in small businesses to publish a new micro-project with a title,
  * description, comma-separated required skills, budget (ETB), and target deadline.

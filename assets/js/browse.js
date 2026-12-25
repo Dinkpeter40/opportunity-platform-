@@ -1,9 +1,5 @@
 /**
- * Live Project Filtering Script (assets/js/browse.js)
- * Assigned to: Biruktawit (Branch: feature/biruktawit-browse)
- *
- * Connects the filter inputs on browse_projects.php to api/projects.php via fetch(),
- * rendering matching open project cards dynamically without reloading the page.
+ * Live Project Filtering Script 
  */
 
 document.addEventListener('DOMContentLoaded', function () {

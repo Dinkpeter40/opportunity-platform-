@@ -1,8 +1,5 @@
 -- ============================================================
 -- SkillBridge Local — Sample Seed Data
--- Database: skill_matching_platform
--- Member: Adane
---
 -- Login Password for ALL seeded accounts below: password
 -- Valid bcrypt hash for "password":
 --   $2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi

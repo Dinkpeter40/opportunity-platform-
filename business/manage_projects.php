@@ -2,8 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Manage Business Projects (business/manage_projects.php)
- * Assigned to: Bezawit (Branch: feature/bezawit-projects)
+ * Manage Business Projects 
  *
  * Displays all micro-projects posted by the logged-in business with applicant counts,
  * status filters, deliverable alerts, quick cancel control for open projects,
