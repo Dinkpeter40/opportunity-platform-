@@ -74,39 +74,51 @@ require_once __DIR__ . '/../includes/header.php';
 
     <?php foreach ($portfolioItems as $item): ?>
 
-        <div class="card">
+        <div class="card portfolio-card">
             <h2><?= e($item['project_title']) ?></h2>
 
-            <p>
-                <strong>Business:</strong>
-                <?= e($item['business_name']) ?>
+            <p class="portfolio-detail">
+              <span class="portfolio-label">Business:</span>
+              <?= e($item['business_name']) ?>
+           </p>
+
+           <p class="portfolio-detail">
+             <span class="portfolio-label">Skills Used:</span>
+             <?= e($item['skills_used']) ?>
+          </p>
+
+            <p class="portfolio-detail">
+              <span class="portfolio-label">Rating:</span>
+
+              <?php if ($item['rating'] !== null): ?>
+
+              <span class="portfolio-rating">
+               <?= str_repeat('★', (int) $item['rating']) ?>
+              </span>
+
+              <?= (int) $item['rating'] ?>/5
+
+            <?php else: ?>
+
+              Not rated yet
+
+            <?php endif; ?>
             </p>
 
-            <p>
-                <strong>Skills Used:</strong>
-                <?= e($item['skills_used']) ?>
-            </p>
+            <div class="portfolio-detail">
+             <p class="portfolio-label">Business Feedback:</p>
 
-            <p>
-            <strong>Rating:</strong>
-<?php if ($item['rating'] !== null): ?>
-    <?= (int) $item['rating'] ?>/5
-    <?= str_repeat('★', (int) $item['rating']) ?>
-<?php else: ?>
-    Not rated yet
-<?php endif; ?>
-            </p>
-
-            <p>
-                <strong>Feedback:</strong>
+             <p>
                 <?= e($item['feedback'] ?: 'No feedback available yet.') ?>
-            </p>
+              </p>
+            </div>
 
-            <p>
-                <strong>Completed:</strong>
-                <?= $item['completed_at']
-    ? e(date('M j, Y', strtotime($item['completed_at'])))
-    : 'Not available' ?>
+            <p class="portfolio-detail">
+              <span class="portfolio-label">Completed:</span>
+
+              <?= !empty($item['completed_at'])
+                ? e(date('F j, Y', strtotime($item['completed_at'])))
+                : 'Not available' ?>
             </p>
 
             <?php
@@ -117,13 +129,16 @@ require_once __DIR__ . '/../includes/header.php';
                 $deliverable !== '' &&
                 filter_var($deliverable, FILTER_VALIDATE_URL)
             ): ?>
-                <p>
-                    <strong>Deliverable:</strong>
-                    <a href="<?= e($deliverable) ?>"
-                       target="_blank"
-                       rel="noopener noreferrer">
-                        View Project
-                    </a>
+                <p class="portfolio-detail">
+                  <span class="portfolio-label">Project Deliverable:</span>
+                  <br>
+
+                 <a class="portfolio-link"
+                   href="<?= e($deliverable) ?>"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                   View Completed Project
+                 </a>
                 </p>
             <?php endif; ?>
 
